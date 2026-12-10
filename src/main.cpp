@@ -38,27 +38,27 @@ Drive chassis(
 //HOLONOMIC_TWO_ROTATION
 //
 //Write it here:
-ZERO_TRACKER_NO_ODOM,
+TANK_TWO_ROTATION,
 
 //Add the names of your Drive motors into the motor groups below, separated by commas, i.e. motor_group(Motor1,Motor2,Motor3).
 //You will input whatever motor names you chose when you configured your robot using the sidebar configurer, they don't have to be "Motor1" and "Motor2".
 
 //Left Motors:
-motor_group(),
+motor_group(mFrontL,mBackL),
 
 //Right Motors:
-motor_group(),
+motor_group(mFrontR,mBackR),
 
 //Specify the PORT NUMBER of your inertial sensor, in PORT format (i.e. "PORT1", not simply "1"):
-PORT1,
+PORT6,
 
 //Input your wheel diameter. (4" omnis are actually closer to 4.125"):
-3.25,
+2.75,
 
 //External ratio, must be in decimal, in the format of input teeth/output teeth.
 //If your motor has an 84-tooth gear and your wheel has a 60-tooth gear, this value will be 1.4.
 //If the motor drives the wheel directly, this value is 1:
-0.6,
+0.75,
 
 //Gyro scale, this is what your gyro reads when you spin the robot 360 degrees.
 //For most cases 360 will do fine here, but this scale factor can be very helpful when precision is necessary.
@@ -84,24 +84,24 @@ PORT3,     -PORT4,
 //If you are using position tracking, this is the Forward Tracker port (the tracker which runs parallel to the direction of the chassis).
 //If this is a rotation sensor, enter it in "PORT1" format, inputting the port below.
 //If this is an encoder, enter the port as an integer. Triport A will be a "1", Triport B will be a "2", etc.
-3,
+PORT20,
 
 //Input the Forward Tracker diameter (reverse it to make the direction switch):
-2.75,
+2,
 
 //Input Forward Tracker center distance (a positive distance corresponds to a tracker on the right side of the robot, negative is left.)
 //For a zero tracker tank drive with odom, put the positive distance from the center of the robot to the right side of the drive.
 //This distance is in inches:
--2,
+2.375,
 
 //Input the Sideways Tracker Port, following the same steps as the Forward Tracker Port:
-1,
+PORT11,
 
 //Sideways tracker diameter (reverse to make the direction switch):
--2.75,
+-2,
 
 //Sideways tracker center distance (positive distance is behind the center of the robot, negative is in front):
-5.5
+-1.5
 
 );
 
@@ -119,48 +119,24 @@ void pre_auton() {
   // Initializing Robot Configuration. DO NOT REMOVE!
   vexcodeInit();
   default_constants();
+  // Stopping Presets
+  mClaw.setStopping(hold);
+  gWinch.setStopping(hold);
+  // Velocity Percents
+  mWinchFL.setVelocity(100, percent);
+  mWinchFR.setVelocity(100, percent);
+  mWinchBL.setVelocity(100, percent);
+  mWinchBR.setVelocity(100, percent);
+  mClaw.setVelocity(100, percent);
 
   while(!auto_started){
     Brain.Screen.clearScreen();
-    Brain.Screen.printAt(5, 20, "JAR Template v1.2.0");
-    Brain.Screen.printAt(5, 40, "Battery Percentage:");
-    Brain.Screen.printAt(5, 60, "%d", Brain.Battery.capacity());
-    Brain.Screen.printAt(5, 80, "Chassis Heading Reading:");
-    Brain.Screen.printAt(5, 100, "%f", chassis.get_absolute_heading());
-    Brain.Screen.printAt(5, 120, "Selected Auton:");
-    switch(current_auton_selection){
-      case 0:
-        Brain.Screen.printAt(5, 140, "Auton 1");
-        break;
-      case 1:
-        Brain.Screen.printAt(5, 140, "Auton 2");
-        break;
-      case 2:
-        Brain.Screen.printAt(5, 140, "Auton 3");
-        break;
-      case 3:
-        Brain.Screen.printAt(5, 140, "Auton 4");
-        break;
-      case 4:
-        Brain.Screen.printAt(5, 140, "Auton 5");
-        break;
-      case 5:
-        Brain.Screen.printAt(5, 140, "Auton 6");
-        break;
-      case 6:
-        Brain.Screen.printAt(5, 140, "Auton 7");
-        break;
-      case 7:
-        Brain.Screen.printAt(5, 140, "Auton 8");
-        break;
-    }
-    if(Brain.Screen.pressing()){
-      while(Brain.Screen.pressing()) {}
-      current_auton_selection ++;
-    } else if (current_auton_selection == 8){
-      current_auton_selection = 0;
-    }
-    task::sleep(10);
+    Brain.Screen.printAt(5,20, "X: %f", chassis.get_X_position());
+    Brain.Screen.printAt(5,40, "Y: %f", chassis.get_Y_position());
+    Brain.Screen.printAt(5,60, "Heading: %f", chassis.get_absolute_heading());
+    Brain.Screen.printAt(5,80, "ForwardTracker: %f", chassis.get_ForwardTracker_position());
+    Brain.Screen.printAt(5,100, "SidewaysTracker: %f", chassis.get_SidewaysTracker_position());
+    task::sleep(20);
   }
 }
 
@@ -175,7 +151,7 @@ void autonomous(void) {
   auto_started = true;
   switch(current_auton_selection){ 
     case 0:
-      drive_test();
+      auto_left_cords();
       break;
     case 1:         
       drive_test();
@@ -213,14 +189,35 @@ void autonomous(void) {
 
 void usercontrol(void) {
   // User control code here, inside the loop
+  chassis.set_coordinates(0, 0, 0);
+  // Velocity Percents
+  mWinchFL.setVelocity(100, percent);
+  mWinchFR.setVelocity(100, percent);
+  mWinchBL.setVelocity(100, percent);
+  mWinchBR.setVelocity(100, percent);
+  mClaw.setVelocity(100, percent);
   while (1) {
     // This is the main execution loop for the user control program.
     // Each time through the loop your program should update motor + servo
     // values based on feedback from the joysticks.
 
     // ........................................................................
-    // Insert user code here. This is where you use the joystick values to
-    // update your motors, etc.
+  // Rachet
+    if(Controller.ButtonR1.pressing()) {
+      mClaw.spin(forward);
+    } else if (Controller.ButtonR2.pressing()) {
+      mClaw.spin(reverse);
+    }  else{
+      mClaw.stop();
+    }
+    // Winch
+    if(Controller.ButtonL1.pressing()) {
+      gWinch.spin(forward);
+    } else if (Controller.ButtonL2.pressing()) {
+      gWinch.spin(reverse);
+    }  else{
+      gWinch.stop();
+    }
     // ........................................................................
 
     //Replace this line with chassis.control_tank(); for tank drive 

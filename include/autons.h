@@ -16,3 +16,4 @@ void tank_odom_test();
 void holonomic_odom_test();
 void auto_right_cords();
 void auto_left_cords();
+void solo_coding_match();

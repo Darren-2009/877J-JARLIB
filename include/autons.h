@@ -1,19 +1,278 @@
-#pragma once
-#include "JAR-Template/drive.h"
+#include "vex.h"
 
-class Drive;
+/**
+ * Resets the constants for auton movement.
+ * Modify these to change the default behavior of functions like
+ * drive_distance(). For explanations of the difference between
+ * drive, heading, turning, and swinging, as well as the PID and
+ * exit conditions, check the docs.
+ */
 
-extern Drive chassis;
+void default_constants(){
+  // Each constant set is in the form of (maxVoltage, kP, kI, kD, startI).
+  chassis.set_drive_constants(10, 1.5, 0, 10, 0);
+  chassis.set_heading_constants(6, .4, 0, 1, 0);
+  chassis.set_turn_constants(12, .4, .03, 3, 15);
+  chassis.set_swing_constants(12, .3, .001, 2, 15);
 
-void default_constants();
+  // Each exit condition set is in the form of (settle_error, settle_time, timeout).
+  chassis.set_drive_exit_conditions(1.5, 300, 5000);
+  chassis.set_turn_exit_conditions(1, 300, 3000);
+  chassis.set_swing_exit_conditions(1, 300, 3000);
+}
 
-void drive_test();
-void turn_test();
-void swing_test();
-void full_test();
-void odom_test();
-void tank_odom_test();
-void holonomic_odom_test();
-void auto_right_cords();
-void auto_left_cords();
-void solo_coding_match();
+/**
+ * Sets constants to be more effective for odom movements.
+ * For functions like drive_to_point(), it's often better to have
+ * a slower max_voltage and greater settle_error than you would otherwise.
+ */
+
+void odom_constants(){
+  default_constants();
+  chassis.heading_max_voltage = 10;
+  chassis.drive_max_voltage = 8;
+  chassis.drive_settle_error = 3;
+  chassis.boomerang_lead = .5;
+  chassis.drive_min_voltage = 0;
+}
+
+/**
+ * The expected behavior is to return to the start position.
+ */
+
+void drive_test(){
+  chassis.drive_distance(6);
+  chassis.drive_distance(12);
+  chassis.drive_distance(18);
+  chassis.drive_distance(-36);
+}
+
+/**
+ * The expected behavior is to return to the start angle, after making a complete turn.
+ */
+
+void turn_test(){
+  chassis.turn_to_angle(5);
+  chassis.turn_to_angle(30);
+  chassis.turn_to_angle(90);
+  chassis.turn_to_angle(225);
+  chassis.turn_to_angle(0);
+}
+
+/**
+ * Should swing in a fun S shape.
+ */
+
+void swing_test(){
+  chassis.left_swing_to_angle(90);
+  chassis.right_swing_to_angle(0);
+}
+
+/**
+ * A little of this, a little of that; it should end roughly where it started.
+ */
+
+void full_test(){
+  chassis.drive_distance(24);
+  chassis.turn_to_angle(-45);
+  chassis.drive_distance(-36);
+  chassis.right_swing_to_angle(-90);
+  chassis.drive_distance(24);
+  chassis.turn_to_angle(0);
+}
+
+/**
+ * Doesn't drive the robot, but just prints coordinates to the Brain screen 
+ * so you can check if they are accurate to life. Push the robot around and
+ * see if the coordinates increase like you'd expect.
+ */
+
+void odom_test(){
+  chassis.set_coordinates(0, 0, 0);
+  while(1){
+    Brain.Screen.clearScreen();
+    Brain.Screen.printAt(5,20, "X: %f", chassis.get_X_position());
+    Brain.Screen.printAt(5,40, "Y: %f", chassis.get_Y_position());
+    Brain.Screen.printAt(5,60, "Heading: %f", chassis.get_absolute_heading());
+    Brain.Screen.printAt(5,80, "ForwardTracker: %f", chassis.get_ForwardTracker_position());
+    Brain.Screen.printAt(5,100, "SidewaysTracker: %f", chassis.get_SidewaysTracker_position());
+    task::sleep(20);
+  }
+}
+
+/**
+ * Should end in the same place it began, but the second movement
+ * will be curved while the first is straight.
+ */
+
+void tank_odom_test(){
+  odom_constants();
+  chassis.set_coordinates(0, 0, 0);
+  chassis.turn_to_point(24,24);
+  chassis.drive_to_point(24,24);
+  chassis.drive_to_point(0,0);
+  chassis.turn_to_angle(0);
+}
+
+/**
+ * Drives in a square while making a full turn in the process. Should
+ * end where it started.
+ */
+
+void holonomic_odom_test(){
+  odom_constants();
+  chassis.set_coordinates(0, 0, 0);
+  chassis.holonomic_drive_to_pose(0, 18, 90);
+  chassis.holonomic_drive_to_pose(18, 0, 180);
+  chassis.holonomic_drive_to_pose(0, 18, 270);
+  chassis.holonomic_drive_to_pose(0, 0, 0);
+}
+void auto_right_cords(){
+  odom_constants();
+  chassis.set_coordinates(0,0,0);
+  mClaw.spin(forward);
+  chassis.drive_to_point(0.0,14.37);
+  chassis.turn_to_point(-17.98,14.37); // turn towards goal
+  gWinch.spinFor(270, degrees, false);
+  chassis.drive_to_point(-17.98,13.87);
+  gWinch.spinFor(-270, degrees, true);
+  mClaw.spin(reverse); // score #1
+  wait(0.25, sec); // time for the pin to drop
+  mClaw.stop();
+  chassis.drive_to_point(13.18,13.87);
+  chassis.turn_to_point(13.18,0.14); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(13.18,0.14);
+  wait(0.2, sec); // matchload
+  chassis.drive_to_point(12.68,14.37);
+  chassis.turn_to_point(-17.98,13.87); // turn towards goal
+  gWinch.spinFor(360, degrees, false);
+  chassis.drive_to_point(-17.98,13.87);
+  gWinch.spinFor(-360, degrees, true);
+  mClaw.spin(reverse); // score #2
+  wait(0.25, sec); // time for the pin to drop
+  mClaw.stop();
+
+}
+
+void auto_left_cords(){
+  odom_constants();
+  chassis.set_coordinates(0,0,0);
+  mClaw.spin(forward);
+  chassis.drive_to_point(0.0,13.51);
+  chassis.turn_to_point(23.04,18.56); // turn towards goal
+  gWinch.spinFor(270, degrees, false);
+  chassis.drive_to_point(23.24,18.56);
+  gWinch.spinFor(-180, degrees, true);
+  mClaw.spin(reverse); // score #1
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  chassis.drive_to_point(-7.68,15.59);
+  gWinch.spinFor(-90, degrees, false);
+  chassis.turn_to_point(-5.45,0.14); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(-5.45,-0.1);
+  wait(0.2, sec); // matchload
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(23.24,18.56); // turn towards goal
+  gWinch.spinFor(360, degrees, false);
+  chassis.drive_to_point(23.24,18.56);
+  gWinch.spinFor(-360, degrees, true);
+  mClaw.spin(reverse); // score #2
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  chassis.drive_to_point(-7.68,17.25);
+  chassis.turn_to_point(-5.45,0.04); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(-5.45,-0.1);
+  wait(0.2, sec); // matchload
+}
+
+void solo_coding_match(){
+  odom_constants();
+  chassis.set_coordinates(0,0,0);
+  mClaw.spin(forward);
+  chassis.drive_to_point(0.0,13.51);
+  chassis.turn_to_point(23.24,18.06); // turn towards goal
+  gWinch.spinFor(270, degrees, false);
+  chassis.drive_to_point(23.24,18.06);
+  gWinch.spinFor(-180, degrees, true);
+  mClaw.spin(reverse); // score #1
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  chassis.drive_to_point(-8.68,15.59);
+  gWinch.spinFor(-90, degrees, false);
+  chassis.turn_to_point(-4.95,0.14); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(-4.95,-0.6);
+  wait(0.2, sec); // matchload
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(44.59,65.13); // turn towards goal
+  gWinch.spinFor(540, degrees, false);
+  chassis.drive_to_point(44.59,65.13);
+  gWinch.spinFor(-180, degrees, true);
+  mClaw.spin(reverse); // score #2
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  gWinch.spinFor(-360, degrees);
+  chassis.drive_to_point(-10.68,15.59);
+  chassis.turn_to_point(-5.95,0.14); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(-5.95,-1.2);
+  wait(0.2, sec); // matchload
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(44.59,65.13); // turn towards goal
+  gWinch.spinFor(800, degrees, false);
+  chassis.drive_to_point(44.59,65.13);
+  gWinch.spinFor(-360, degrees, true);
+  mClaw.spin(reverse); // score #3
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  gWinch.spinFor(-450, degrees);
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(-4.45,0.14); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(-4.45,-0.1);
+  wait(0.2, sec); // matchload
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(44.99,62.13); // turn towards goal
+  gWinch.spinFor(720, degrees, false);
+  chassis.drive_to_point(44.99,62.13);
+  gWinch.spinFor(-180, degrees, true);
+  mClaw.spin(reverse); // score #4
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  gWinch.spinFor(-540, degrees);
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(-4.45,0.14); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(-4.45,-0.1);
+  wait(0.2, sec); // matchload
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(44.99,62.13); // turn towards goal
+  gWinch.spinFor(810, degrees, false);
+  chassis.drive_to_point(44.99,62.13);
+  gWinch.spinFor(-180, degrees, true);
+  mClaw.spin(reverse); // score #5
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  gWinch.spinFor(-630, degrees);
+  chassis.drive_to_point(-7.68,15.59);
+    chassis.turn_to_point(-4.45,0.14); // turn towards loader
+  mClaw.spin(forward);
+  chassis.drive_to_point(-4.45,-0.1);
+  wait(0.2, sec); // matchload
+  chassis.drive_to_point(-7.68,15.59);
+  chassis.turn_to_point(44.99,62.13); // turn towards goal
+  gWinch.spinFor(900, degrees, false);
+  chassis.drive_to_point(44.99,62.13);
+  gWinch.spinFor(-180, degrees, true);
+  mClaw.spin(reverse); // score #6
+  wait(0.2, sec); // time for the pin to drop
+  mClaw.stop();
+  gWinch.spinFor(-720, degrees);
+  chassis.drive_to_point(-7.68,15.59);
+
+
+}
+// middle goal: 44.99 X, 62.13 Y
